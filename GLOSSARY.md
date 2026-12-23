@@ -8,11 +8,14 @@ An interactive simulator that shows how WIP, Throughput and Cycle Time constrain
 The time between an item entering the system and leaving it.
 _Avoid_: Lead time
 
+**Target Cycle Time**:
+The longest **Cycle Time** the user considers acceptable for their own system. Only the user sets it; the simulator never judges a **Cycle Time** without it.
+
 **Throughput**:
 The rate at which items leave the system. It is a property of the system: expressing it in another **Time Unit** never changes it.
 
 **Time Unit**:
-The day, week or month in which **Throughput** and **Cycle Time** are expressed.
+The day, week or month in which **Throughput** and **Cycle Time** are expressed. A week is 7 **Days** and a month is 30 **Days**.
 
 **Day**:
 A calendar day, weekends included.
