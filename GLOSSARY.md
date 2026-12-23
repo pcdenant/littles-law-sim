@@ -11,6 +11,10 @@ _Avoid_: Lead time
 **Target Cycle Time**:
 The longest **Cycle Time** the user considers acceptable for their own system. Only the user sets it; the simulator never judges a **Cycle Time** without it.
 
+**Maximum WIP**:
+The most items the system can hold at its current **Throughput** while still meeting the **Target Cycle Time**.
+_Avoid_: WIP limit
+
 **Throughput**:
 The rate at which items leave the system. It is a property of the system: expressing it in another **Time Unit** never changes it.
 

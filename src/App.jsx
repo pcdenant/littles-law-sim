@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { inDays, perDay, readFlow } from "./flow";
 
 // ─── Brand palette ───────────────────────────────────────
 const B = {
@@ -50,10 +51,12 @@ const I18N = {
     coachingP3: (wipC) =>
       <>Le levier le plus rapide pour améliorer la prévisibilité : <strong style={{ color: wipC }}>réduire le WIP</strong>.</>,
     coachingTip: "Quand un manager demande \"pourquoi c'est si long ?\", la réponse est presque toujours : trop d'items en cours en même temps.",
-    insightExcessive: "WIP excessif — le système est surchargé. Les items vieillissent, le Cycle Time explose. Réduire le WIP est le levier #1.",
-    insightHigh: "WIP élevé — le Cycle Time dégrade la prévisibilité. Les engagements de date deviennent risqués.",
-    insightGood: "WIP ≤ Throughput — système fluide. Cycle Time court, prévisibilité maximale. Zone cible.",
-    insightOk: "Ratio correct. Si le Cycle Time augmente sans changement de Throughput, le WIP caché est le suspect.",
+    targetLabel: (u) => `Cycle Time cible (${u})`,
+    verdictNone: "Quel Cycle Time est acceptable ? Saisir une cible pour obtenir un diagnostic.",
+    verdictMet: (maxWip) => `Cible tenue. À ce débit, le WIP peut monter jusqu'à ${maxWip} item${maxWip > 1 ? "s" : ""}.`,
+    verdictMissed: (ct, target, unit, excess) => `Cible dépassée : ${ct} ${unit} au lieu de ${target}. À ce débit, retirer ${excess} item${excess > 1 ? "s" : ""} du WIP.`,
+    verdictUnreachable: "Cible hors d'atteinte à ce débit, même avec 1 seul item en cours.",
+    isPlural: (n) => n >= 2,
     unitLabel: "Unité", langLabel: "Langue",
     also: "soit",
     perDay: "/jour", perWeek: "/sem.", perMonth: "/mois",
@@ -69,7 +72,7 @@ const I18N = {
     subtitle: "WIP = Throughput × Cycle Time",
     wipLabel: "WIP", wipSub: "In progress",
     tpLabel: "Throughput", tpSub: "Output rate",
-    ctLabel: "Cycle Time", ctSub: "Lead time",
+    ctLabel: "Cycle Time", ctSub: "Time in system",
     items: "items",
     entry: "IN ▸", done: "▸ DONE",
     legend: (u) => `Color = age (green → red). Number = ${u} in the system.`,
@@ -84,10 +87,12 @@ const I18N = {
     coachingP3: (wipC) =>
       <>The fastest lever to improve predictability: <strong style={{ color: wipC }}>reduce WIP</strong>.</>,
     coachingTip: "When a manager asks \"why is it taking so long?\", the answer is almost always: too many items in progress at the same time.",
-    insightExcessive: "Excessive WIP — the system is overloaded. Items age, Cycle Time explodes. Reducing WIP is lever #1.",
-    insightHigh: "High WIP — Cycle Time is degrading predictability. Date commitments become risky.",
-    insightGood: "WIP ≤ Throughput — smooth system. Short Cycle Time, maximum predictability. Target zone.",
-    insightOk: "Decent ratio. If Cycle Time rises without a Throughput change, hidden WIP is the suspect.",
+    targetLabel: (u) => `Target Cycle Time (${u})`,
+    verdictNone: "What Cycle Time is acceptable? Set a target to get a diagnosis.",
+    verdictMet: (maxWip) => `Target met. At this Throughput, WIP can go up to ${maxWip} item${maxWip > 1 ? "s" : ""}.`,
+    verdictMissed: (ct, target, unit, excess) => `Target missed: ${ct} ${unit} instead of ${target}. At this Throughput, remove ${excess} item${excess > 1 ? "s" : ""} from WIP.`,
+    verdictUnreachable: "Target out of reach at this Throughput, even with a single item in progress.",
+    isPlural: (n) => n !== 1,
     unitLabel: "Unit", langLabel: "Lang",
     also: "i.e.",
     perDay: "/day", perWeek: "/wk", perMonth: "/mo",
@@ -98,8 +103,6 @@ const I18N = {
     unitMonth: "mo", unitMonths: "mos",
   },
 };
-
-const DAYS_PER = { day: 1, week: 5, month: 20 };
 
 // ─── Shared styles ───────────────────────────────────────
 const card = {
@@ -162,7 +165,7 @@ function WorkItem({ x, y, age, maxAge, size = 26 }) {
 }
 
 // ─── Slider ──────────────────────────────────────────────
-function Slider({ label, value, onChange, min, max, step, color }) {
+function Slider({ label, value, display = value, onChange, min, max, step, color }) {
   return (
     <div style={{ marginBottom: 18 }}>
       <div style={{
@@ -176,7 +179,7 @@ function Slider({ label, value, onChange, min, max, step, color }) {
         <span style={{
           fontSize: 20, fontWeight: 800, color,
           fontFamily: mono, lineHeight: 1,
-        }}>{value}</span>
+        }}>{display}</span>
       </div>
       <input type="range" min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(Number(e.target.value))}
@@ -192,12 +195,42 @@ function Slider({ label, value, onChange, min, max, step, color }) {
   );
 }
 
+// ─── Target field ────────────────────────────────────────
+function TargetField({ label, value, onChange }) {
+  return (
+    <label style={{
+      display: "flex", justifyContent: "space-between",
+      alignItems: "center", gap: 12,
+    }}>
+      <span style={{
+        fontSize: 11, fontWeight: 600, color: B.textMuted,
+        letterSpacing: 0.6, textTransform: "uppercase", fontFamily: sans,
+      }}>{label}</span>
+      <input type="number" min="0" step="any" inputMode="decimal" placeholder="?"
+        value={value} onChange={(e) => onChange(e.target.value)}
+        style={{
+          width: 96, padding: "6px 10px", fontSize: 16, fontWeight: 800,
+          fontFamily: mono, textAlign: "right", color: B.cyclePurple,
+          background: B.white, border: `1.5px solid ${B.border}`, borderRadius: 8,
+        }}
+      />
+    </label>
+  );
+}
+
 // ─── Helpers ─────────────────────────────────────────────
-const fmt = (n) => {
-  if (n === null || !isFinite(n)) return "∞";
+const fmt = (value) => {
+  const n = Number(value.toFixed(6)); // drops float noise from unit conversion
   if (n >= 100) return Math.round(n).toString();
   if (Number.isInteger(n)) return n.toString();
   return n < 0.1 ? n.toFixed(2) : n.toFixed(1);
+};
+
+// Formats two different durations so that they never read as the same number.
+const fmtApart = (a, b) => {
+  let digits = 1;
+  while (digits < 6 && a.toFixed(digits) === b.toFixed(digits)) digits++;
+  return [a, b].map((n) => String(Number(n.toFixed(digits))));
 };
 
 // ─── Main ────────────────────────────────────────────────
@@ -205,7 +238,9 @@ export default function LittlesLawSimulation() {
   const [lang, setLang] = useState("fr");
   const [timeUnit, setTimeUnit] = useState("day");
   const [wip, setWip] = useState(8);
-  const [throughputRaw, setThroughputRaw] = useState(4);
+  const [throughputPerDay, setThroughputPerDay] = useState(4);
+  const [targetDays, setTargetDays] = useState(null);
+  const [targetText, setTargetText] = useState("");
   const [items, setItems] = useState([]);
   const [completed, setCompleted] = useState(0);
   const [running, setRunning] = useState(true);
@@ -214,11 +249,10 @@ export default function LittlesLawSimulation() {
   const pipeRef = useRef(null);
 
   const t = I18N[lang];
-  const dp = DAYS_PER[timeUnit];
-  const tpPerDay = throughputRaw / dp;
-  const ctNative = tpPerDay > 0 ? wip / tpPerDay / dp : null;
-  const ctDays = tpPerDay > 0 ? wip / tpPerDay : 999;
-  const ctStr = ctNative !== null ? fmt(ctNative) : "∞";
+  const flow = readFlow({ wip, throughputPerDay, targetDays, unit: timeUnit });
+  const ctDays = flow.cycleTimeDays;
+  const tpStr = fmt(flow.throughput);
+  const ctStr = fmt(flow.cycleTime);
 
   const unitLabels = {
     day:   { per: t.perDay,   ct: t.days },
@@ -229,13 +263,6 @@ export default function LittlesLawSimulation() {
   const tuKey = timeUnit.charAt(0).toUpperCase() + timeUnit.slice(1);
   const unitSingular = t[`unit${tuKey}`];
 
-  const equivUnits = Object.keys(DAYS_PER).filter((u) => u !== timeUnit);
-  const equivTP = equivUnits.map((u) => ({
-    unit: u, tp: tpPerDay * DAYS_PER[u],
-    ct: tpPerDay > 0 ? wip / tpPerDay / DAYS_PER[u] : null,
-    perLabel: unitLabels[u].per, ctLabel: unitLabels[u].ct,
-  }));
-
   const sliderConfig = {
     day: { min: 1, max: 30, step: 1 },
     week: { min: 1, max: 60, step: 1 },
@@ -243,9 +270,15 @@ export default function LittlesLawSimulation() {
   };
   const sc = sliderConfig[timeUnit];
 
+  const handleTargetChange = (text) => {
+    const value = parseFloat(text);
+    setTargetText(text);
+    setTargetDays(Number.isNaN(value) ? null : inDays(value, timeUnit));
+  };
+
   const handleUnitChange = (newUnit) => {
-    const newDp = DAYS_PER[newUnit];
-    setThroughputRaw(Math.max(1, Math.round(tpPerDay * newDp)));
+    const { target } = readFlow({ wip, throughputPerDay, targetDays, unit: newUnit });
+    setTargetText(target === null ? "" : String(Number(target.toPrecision(3))));
     setTimeUnit(newUnit);
   };
 
@@ -286,12 +319,13 @@ export default function LittlesLawSimulation() {
   }, [tick, running]);
 
   // ─── Insight ─────────────────────────────────────────
-  const ratio = throughputRaw > 0 ? wip / throughputRaw : 999;
   const getInsight = () => {
-    if (ratio > 4) return { text: t.insightExcessive, icon: "⚠️", color: B.danger, bg: B.dangerPale };
-    if (ratio > 2.5) return { text: t.insightHigh, icon: "⚡", color: "#b8860b", bg: B.jaunePale };
-    if (ratio <= 1) return { text: t.insightGood, icon: "✦", color: B.vert, bg: B.vertPale };
-    return { text: t.insightOk, icon: "→", color: B.textSoft, bg: B.creme };
+    const { status, maxWip, excess } = flow.verdict;
+    if (status === "none") return { text: t.verdictNone, icon: "→", color: B.textSoft, bg: B.creme };
+    if (status === "met") return { text: t.verdictMet(maxWip), icon: "✦", color: B.vert, bg: B.vertPale };
+    if (status === "unreachable") return { text: t.verdictUnreachable, icon: "⚠️", color: B.danger, bg: B.dangerPale };
+    const [ct, target] = fmtApart(flow.cycleTime, flow.target);
+    return { text: t.verdictMissed(ct, target, t.isPlural(Number(ct)) ? curUnit.ct : unitSingular, excess), icon: "⚠️", color: B.danger, bg: B.dangerPale };
   };
   const insight = getInsight();
 
@@ -370,7 +404,7 @@ export default function LittlesLawSimulation() {
                 {t.tpLabel}
               </div>
               <div style={{ fontSize: 38, fontWeight: 800, color: B.vert, fontFamily: mono, lineHeight: 1 }}>
-                {throughputRaw}
+                {tpStr}
               </div>
               <div style={{ fontSize: 11, color: B.textMuted, marginTop: 4 }}>{t.items}{curUnit.per} · {t.tpSub}</div>
             </div>
@@ -406,21 +440,21 @@ export default function LittlesLawSimulation() {
             background: B.white,
           }}>
             <span style={{ opacity: 0.6, fontSize: 11 }}>{t.also}</span>
-            {equivTP.map((eq, i) => (
+            {flow.equivalents.map((eq, i) => (
               <span key={eq.unit}>
                 {i > 0 && <span style={{ margin: "0 4px", opacity: 0.3 }}>·</span>}
-                <span style={{ color: B.vert, fontWeight: 700 }}>{fmt(eq.tp)}</span>
-                <span>{eq.perLabel}</span>
+                <span style={{ color: B.vert, fontWeight: 700 }}>{fmt(eq.throughput)}</span>
+                <span>{unitLabels[eq.unit].per}</span>
                 <span style={{ margin: "0 3px", opacity: 0.3 }}>=</span>
-                <span style={{ color: B.cyclePurple, fontWeight: 700 }}>{eq.ct !== null ? fmt(eq.ct) : "∞"}</span>
-                <span> {eq.ctLabel}</span>
+                <span style={{ color: B.cyclePurple, fontWeight: 700 }}>{fmt(eq.cycleTime)}</span>
+                <span> {unitLabels[eq.unit].ct}</span>
               </span>
             ))}
             <span style={{ margin: "0 4px", opacity: 0.3 }}>│</span>
             <span style={{ fontSize: 11 }}>
               <span style={{ color: "#b8860b", fontWeight: 700 }}>{wip}</span>
               {" = "}
-              <span style={{ color: B.vert, fontWeight: 700 }}>{throughputRaw}</span>
+              <span style={{ color: B.vert, fontWeight: 700 }}>{tpStr}</span>
               {" × "}
               <span style={{ color: B.cyclePurple, fontWeight: 700 }}>{ctStr}</span>
               {" ✓"}
@@ -496,7 +530,8 @@ export default function LittlesLawSimulation() {
               </button>
             </div>
             <Slider label={t.wipSlider} value={wip} onChange={setWip} min={1} max={30} step={1} color="#b8860b" />
-            <Slider label={t.tpSlider(unitSingular)} value={throughputRaw} onChange={setThroughputRaw} min={sc.min} max={sc.max} step={sc.step} color={B.vert} />
+            <Slider label={t.tpSlider(unitSingular)} value={flow.throughput} display={tpStr} onChange={(v) => setThroughputPerDay(perDay(v, timeUnit))} min={sc.min} max={sc.max} step={sc.step} color={B.vert} />
+            <TargetField label={t.targetLabel(curUnit.ct)} value={targetText} onChange={handleTargetChange} />
           </div>
 
           {/* ── Insight (1 col) ── */}

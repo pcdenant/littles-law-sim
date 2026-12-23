@@ -10,7 +10,7 @@ An interactive simulator that makes Little's Law tangible for coaching sessions,
 - **Native time units** — input directly in days, weeks, or months (no mental conversion)
 - **Equivalence display** — see the same throughput/cycle time in all other units
 - **Bilingual** — full French/English toggle
-- **Coaching insights** — contextual diagnostic messages based on WIP/Throughput ratio
+- **Target Cycle Time** — set your own target; the simulator says whether it is met and how many items to remove from WIP
 - **Coaching reference panel** — explains why Little's Law matters in practice
 
 ## Quick Start
@@ -19,6 +19,8 @@ An interactive simulator that makes Little's Law tangible for coaching sessions,
 npm install
 npm run dev
 ```
+
+Run the model tests with `npm test`.
 
 ## Deploy to Vercel
 
