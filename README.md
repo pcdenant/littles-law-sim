@@ -6,7 +6,7 @@ An interactive simulator that makes Little's Law tangible for coaching sessions,
 
 ## Features
 
-- **Real-time animated pipeline** — items flow through the system, aging from green to red
+- **Real-time simulated pipeline** — items leave at the Throughput, and Cycle Time emerges from it; they turn red as they approach your target
 - **Native time units** — input directly in days, weeks, or months (no mental conversion)
 - **Equivalence display** — see the same throughput/cycle time in all other units
 - **Bilingual** — full French/English toggle

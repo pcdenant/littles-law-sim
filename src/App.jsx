@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { perDay, readFlow } from "./flow";
+import { advance, paceFor, startPipeline } from "./pipeline";
 
 // ─── Brand palette ───────────────────────────────────────
 const B = {
@@ -39,7 +40,10 @@ const I18N = {
     ctLabel: "Cycle Time", ctSub: "Temps de traversée",
     items: "items",
     entry: "ENTRÉE ▸", done: "▸ TERMINÉ",
-    legend: (u) => `Couleur = âge (vert → rouge). Chiffre = ${u} dans le système.`,
+    legendTarget: "Chiffre = âge en jours. Couleur : vert → rouge à l'approche de la cible.",
+    legendNoTarget: "Chiffre = âge en jours. Saisir une cible pour activer les couleurs.",
+    lastItem: (ct, unit) => `Dernier item : ${ct} ${unit}`,
+    paces: { hour: "1 s = 1 heure", sixHours: "1 s = 6 heures", day: "1 s = 1 jour", week: "1 s = 1 semaine", month: "1 s = 1 mois" },
     controls: "Paramètres", pause: "Pause", resume: "Reprendre",
     wipSlider: "WIP (items en cours)",
     tpSlider: (u) => `Throughput (items/${u})`,
@@ -75,7 +79,10 @@ const I18N = {
     ctLabel: "Cycle Time", ctSub: "Time in system",
     items: "items",
     entry: "IN ▸", done: "▸ DONE",
-    legend: (u) => `Color = age (green → red). Number = ${u} in the system.`,
+    legendTarget: "Number = age in days. Color: green → red as the target gets closer.",
+    legendNoTarget: "Number = age in days. Set a target to turn on the colors.",
+    lastItem: (ct, unit) => `Last item: ${ct} ${unit}`,
+    paces: { hour: "1 s = 1 hour", sixHours: "1 s = 6 hours", day: "1 s = 1 day", week: "1 s = 1 week", month: "1 s = 1 month" },
     controls: "Settings", pause: "Pause", resume: "Resume",
     wipSlider: "WIP (items in progress)",
     tpSlider: (u) => `Throughput (items/${u})`,
@@ -139,9 +146,16 @@ function TogglePill({ options, value, onChange }) {
   );
 }
 
-// ─── Work Item ───────────────────────────────────────────
-function WorkItem({ x, y, age, maxAge, size = 26 }) {
-  const ratio = Math.min(age / Math.max(maxAge, 1), 1);
+// ─── Pipeline ────────────────────────────────────────────
+const LANES = 5;
+const EDGE = 24;
+const TICK_MS = 50;
+const MAX_FRAME_MS = 250; // a throttled background tab must not jump ahead
+
+const along = (ratio) => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${ratio})`;
+
+// ratio: 0 is green, 1 is red
+function WorkItem({ left, top, ratio, label, size = 26 }) {
   const r = Math.round(0 + ratio * 214);
   const g = Math.round(105 - ratio * 57);
   const b = Math.round(70 - ratio * 21);
@@ -149,17 +163,17 @@ function WorkItem({ x, y, age, maxAge, size = 26 }) {
 
   return (
     <div style={{
-      position: "absolute", left: x - size / 2, top: y - size / 2,
+      position: "absolute", left, top, transform: "translate(-50%, -50%)",
       width: size, height: size, borderRadius: 8,
       background: col, opacity: 0.9,
-      transition: "left 0.3s ease, top 0.15s ease, background 0.5s ease",
+      transition: `left ${TICK_MS}ms linear, background 0.5s ease`,
       boxShadow: `0 2px 8px ${col}33`,
       display: "flex", alignItems: "center", justifyContent: "center",
       fontSize: 8, fontWeight: 800,
-      color: ratio > 0.45 ? "#fff" : "#003d29",
+      color: "#fff",
       fontFamily: mono,
     }}>
-      {Math.round(age)}
+      {label}
     </div>
   );
 }
@@ -241,16 +255,13 @@ export default function LittlesLawSimulation() {
   const [throughputPerDay, setThroughputPerDay] = useState(4);
   const [targetDays, setTargetDays] = useState(null);
   const [targetText, setTargetText] = useState("");
-  const [items, setItems] = useState([]);
-  const [completed, setCompleted] = useState(0);
+  const [pipeline, setPipeline] = useState(() => startPipeline({ wip, throughputPerDay }));
   const [running, setRunning] = useState(true);
   const [showFormula, setShowFormula] = useState(false);
-  const nextId = useRef(1);
-  const pipeRef = useRef(null);
 
   const t = I18N[lang];
   const flow = readFlow({ wip, throughputPerDay, targetDays, unit: timeUnit });
-  const ctDays = flow.cycleTimeDays;
+  const pace = paceFor(throughputPerDay);
   const tpStr = fmt(flow.throughput);
   const ctStr = fmt(flow.cycleTime);
 
@@ -277,40 +288,27 @@ export default function LittlesLawSimulation() {
   };
 
   // ─── Animation ───────────────────────────────────────
-  const tick = useCallback(() => {
-    setItems((prev) => {
-      const pipeW = pipeRef.current?.offsetWidth || 600;
-      const pipeH = pipeRef.current?.offsetHeight || 200;
-      const padding = 24;
-      const usableW = pipeW - padding * 2;
-      const usableH = pipeH - padding * 2;
-      let updated = prev.map((item) => ({
-        ...item, age: item.age + 0.15,
-        x: item.x + (usableW / (ctDays * 40)),
-      }));
-      const done = updated.filter((i) => i.x >= pipeW - padding);
-      const remaining = updated.filter((i) => i.x < pipeW - padding);
-      if (done.length > 0) setCompleted((c) => c + done.length);
-      while (remaining.length < wip) {
-        const rows = Math.ceil(Math.sqrt(wip));
-        const row = remaining.length % rows;
-        remaining.push({
-          id: nextId.current++,
-          x: padding + Math.random() * 30,
-          y: padding + (row / rows) * usableH + (usableH / rows) * 0.5,
-          age: 0,
-        });
-      }
-      while (remaining.length > wip) remaining.pop();
-      return remaining;
-    });
-  }, [wip, ctDays]);
-
   useEffect(() => {
     if (!running) return;
-    const interval = setInterval(tick, 50);
+    let last = performance.now();
+    const interval = setInterval(() => {
+      const now = performance.now();
+      const days = (Math.min(now - last, MAX_FRAME_MS) / 1000) * pace.daysPerSecond;
+      last = now;
+      setPipeline((prev) => advance(prev, { wip, throughputPerDay }, days));
+    }, TICK_MS);
     return () => clearInterval(interval);
-  }, [tick, running]);
+  }, [wip, throughputPerDay, pace.daysPerSecond, running]);
+
+  const hasTarget = targetDays !== null;
+  // Without a target there is nothing to judge an age against, so items stay green.
+  const lateness = (age) => {
+    if (!hasTarget) return 0;
+    return targetDays > 0 ? Math.min(age / targetDays, 1) : 1;
+  };
+  const ageLabel = (age) => (flow.cycleTimeDays < 2 ? age.toFixed(1) : Math.round(age));
+  const daysWord = (str) => (t.isPlural(Number(str)) ? t.days : t.unitDay);
+  const lastStr = pipeline.lastCycleTime === null ? null : fmt(pipeline.lastCycleTime);
 
   // ─── Insight ─────────────────────────────────────────
   const getInsight = () => {
@@ -319,7 +317,7 @@ export default function LittlesLawSimulation() {
     if (status === "met") return { text: t.verdictMet(maxWip), icon: "✦", color: B.vert, bg: B.vertPale };
     if (status === "unreachable") return { text: t.verdictUnreachable, icon: "⚠️", color: B.danger, bg: B.dangerPale };
     const [ct, target] = fmtApart(flow.cycleTimeDays, targetDays);
-    return { text: t.verdictMissed(ct, target, t.isPlural(Number(ct)) ? t.days : t.unitDay, excess), icon: "⚠️", color: B.danger, bg: B.dangerPale };
+    return { text: t.verdictMissed(ct, target, daysWord(ct), excess), icon: "⚠️", color: B.danger, bg: B.dangerPale };
   };
   const insight = getInsight();
 
@@ -460,13 +458,15 @@ export default function LittlesLawSimulation() {
             <div style={{
               display: "flex", justifyContent: "space-between",
               padding: "10px 16px 0", fontSize: 10, color: B.textMuted,
-              fontWeight: 700, letterSpacing: 1, fontFamily: mono,
+              fontWeight: 700, letterSpacing: 1, fontFamily: mono, gap: 8,
             }}>
               <span>{t.entry}</span>
-              <span style={{ color: B.vert }}>{t.done} ({completed})</span>
+              {lastStr !== null && (
+                <span style={{ color: B.cyclePurple, letterSpacing: 0 }}>{t.lastItem(lastStr, daysWord(lastStr))}</span>
+              )}
+              <span style={{ color: B.vert }}>{t.done} ({pipeline.completed})</span>
             </div>
             <div
-              ref={pipeRef}
               style={{
                 position: "relative", height: 170, margin: "6px 10px 4px",
                 borderRadius: 12,
@@ -490,15 +490,22 @@ export default function LittlesLawSimulation() {
               }}>
                 → → →
               </div>
-              {items.map((item) => (
-                <WorkItem key={item.id} x={item.x} y={item.y} age={item.age} maxAge={ctDays * 6} />
+              {pipeline.items.map((item) => (
+                <WorkItem
+                  key={item.id}
+                  left={along(item.progress)}
+                  top={along((item.id % LANES + 0.5) / LANES)}
+                  ratio={lateness(item.age)}
+                  label={ageLabel(item.age)}
+                />
               ))}
             </div>
             <div style={{
               padding: "4px 16px 10px", fontSize: 10,
               color: B.textMuted, textAlign: "center", fontFamily: sans,
             }}>
-              {t.legend(curUnit.ct)}
+              {hasTarget ? t.legendTarget : t.legendNoTarget}
+              {" · "}<span style={{ fontFamily: mono, fontWeight: 700, whiteSpace: "nowrap" }}>{t.paces[pace.per]}</span>
             </div>
           </div>
 

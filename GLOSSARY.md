@@ -8,6 +8,9 @@ An interactive simulator that shows how WIP, Throughput and Cycle Time constrain
 The time between an item entering the system and leaving it.
 _Avoid_: Lead time
 
+**Age**:
+The time an item has already spent in the system, always in **Days**. An item's **Age** when it leaves is its **Cycle Time**.
+
 **Target Cycle Time**:
 The longest **Cycle Time** the user considers acceptable for their own system, always in **Days** whatever the **Time Unit** displayed. Only the user sets it; the simulator never judges a **Cycle Time** without it.
 
