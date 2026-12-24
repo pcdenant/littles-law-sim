@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inDays, perDay, readFlow } from "./flow";
+import { perDay, readFlow } from "./flow";
 
 describe("Cycle Time", () => {
   it("is WIP divided by Throughput, in the displayed Time Unit", () => {
@@ -60,19 +60,20 @@ describe("Target Cycle Time", () => {
     }
   });
 
-  it("is expressed in the displayed Time Unit", () => {
-    const targetDays = inDays(2, "week");
-    expect(targetDays).toBe(14);
-    expect(readFlow({ wip: 8, throughputPerDay: 4, targetDays, unit: "week" }).target).toBeCloseTo(2);
-    expect(readFlow({ wip: 8, throughputPerDay: 4, targetDays: null, unit: "week" }).target).toBeNull();
+  it("stays in Days when Throughput is given per month", () => {
+    const monthly = perDay(30, "month");
+    expect(verdict(10, 10, "month", monthly)).toEqual({ status: "met", maxWip: 10 });
+    expect(verdict(12, 10, "month", monthly)).toEqual({ status: "missed", maxWip: 10, excess: 2 });
+    expect(readFlow({ wip: 12, throughputPerDay: monthly, targetDays: 10, unit: "month" }).cycleTimeDays).toBeCloseTo(12);
   });
 
   it("is met when Cycle Time equals the target, for every slider setting", () => {
+    const DAYS = { day: 1, week: 7, month: 30 };
     const wrong = [];
     for (const unit of ["day", "week", "month"]) {
       for (let throughput = 1; throughput <= 120; throughput++) {
         for (let wip = 1; wip <= 30; wip++) {
-          const { status } = verdict(wip, inDays(wip / throughput, unit), unit, perDay(throughput, unit));
+          const { status } = verdict(wip, (wip * DAYS[unit]) / throughput, unit, perDay(throughput, unit));
           if (status !== "met") wrong.push({ unit, throughput, wip, status });
         }
       }

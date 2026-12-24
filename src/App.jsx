@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { inDays, perDay, readFlow } from "./flow";
+import { perDay, readFlow } from "./flow";
 
 // ─── Brand palette ───────────────────────────────────────
 const B = {
@@ -273,13 +273,7 @@ export default function LittlesLawSimulation() {
   const handleTargetChange = (text) => {
     const value = parseFloat(text);
     setTargetText(text);
-    setTargetDays(Number.isNaN(value) ? null : inDays(value, timeUnit));
-  };
-
-  const handleUnitChange = (newUnit) => {
-    const { target } = readFlow({ wip, throughputPerDay, targetDays, unit: newUnit });
-    setTargetText(target === null ? "" : String(Number(target.toPrecision(3))));
-    setTimeUnit(newUnit);
+    setTargetDays(Number.isNaN(value) ? null : value);
   };
 
   // ─── Animation ───────────────────────────────────────
@@ -324,8 +318,8 @@ export default function LittlesLawSimulation() {
     if (status === "none") return { text: t.verdictNone, icon: "→", color: B.textSoft, bg: B.creme };
     if (status === "met") return { text: t.verdictMet(maxWip), icon: "✦", color: B.vert, bg: B.vertPale };
     if (status === "unreachable") return { text: t.verdictUnreachable, icon: "⚠️", color: B.danger, bg: B.dangerPale };
-    const [ct, target] = fmtApart(flow.cycleTime, flow.target);
-    return { text: t.verdictMissed(ct, target, t.isPlural(Number(ct)) ? curUnit.ct : unitSingular, excess), icon: "⚠️", color: B.danger, bg: B.dangerPale };
+    const [ct, target] = fmtApart(flow.cycleTimeDays, targetDays);
+    return { text: t.verdictMissed(ct, target, t.isPlural(Number(ct)) ? t.days : t.unitDay, excess), icon: "⚠️", color: B.danger, bg: B.dangerPale };
   };
   const insight = getInsight();
 
@@ -364,7 +358,7 @@ export default function LittlesLawSimulation() {
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <TogglePill options={langOptions} value={lang} onChange={setLang} />
-            <TogglePill options={unitOptions} value={timeUnit} onChange={handleUnitChange} />
+            <TogglePill options={unitOptions} value={timeUnit} onChange={setTimeUnit} />
           </div>
         </div>
 
@@ -531,7 +525,7 @@ export default function LittlesLawSimulation() {
             </div>
             <Slider label={t.wipSlider} value={wip} onChange={setWip} min={1} max={30} step={1} color="#b8860b" />
             <Slider label={t.tpSlider(unitSingular)} value={flow.throughput} display={tpStr} onChange={(v) => setThroughputPerDay(perDay(v, timeUnit))} min={sc.min} max={sc.max} step={sc.step} color={B.vert} />
-            <TargetField label={t.targetLabel(curUnit.ct)} value={targetText} onChange={handleTargetChange} />
+            <TargetField label={t.targetLabel(t.days)} value={targetText} onChange={handleTargetChange} />
           </div>
 
           {/* ── Insight (1 col) ── */}

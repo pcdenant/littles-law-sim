@@ -5,7 +5,6 @@
 const DAYS_PER = { day: 1, week: 7, month: 30 };
 
 export const perDay = (throughput, unit) => throughput / DAYS_PER[unit];
-export const inDays = (duration, unit) => duration * DAYS_PER[unit];
 
 function judge(wip, throughputPerDay, targetDays) {
   if (targetDays === null) return { status: "none" };
@@ -19,6 +18,7 @@ function judge(wip, throughputPerDay, targetDays) {
 /**
  * Reads a system in the displayed Time Unit.
  * `throughputPerDay` must be above 0; `targetDays` is null until the user sets a target.
+ * The target stays in days whatever the displayed Time Unit.
  */
 export function readFlow({ wip, throughputPerDay, targetDays, unit }) {
   const cycleTimeDays = wip / throughputPerDay;
@@ -31,7 +31,6 @@ export function readFlow({ wip, throughputPerDay, targetDays, unit }) {
   return {
     ...expressIn(unit),
     cycleTimeDays,
-    target: targetDays === null ? null : targetDays / DAYS_PER[unit],
     equivalents: Object.keys(DAYS_PER).filter((u) => u !== unit).map(expressIn),
     verdict: judge(wip, throughputPerDay, targetDays),
   };

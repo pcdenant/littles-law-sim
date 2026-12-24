@@ -9,7 +9,7 @@ The time between an item entering the system and leaving it.
 _Avoid_: Lead time
 
 **Target Cycle Time**:
-The longest **Cycle Time** the user considers acceptable for their own system. Only the user sets it; the simulator never judges a **Cycle Time** without it.
+The longest **Cycle Time** the user considers acceptable for their own system, always in **Days** whatever the **Time Unit** displayed. Only the user sets it; the simulator never judges a **Cycle Time** without it.
 
 **Maximum WIP**:
 The most items the system can hold at its current **Throughput** while still meeting the **Target Cycle Time**.
