@@ -10,7 +10,8 @@ An interactive simulator that makes Little's Law tangible for coaching sessions,
 - **Native time units** — input directly in days, weeks, or months (no mental conversion)
 - **Equivalence display** — see the same throughput/cycle time in all other units
 - **Bilingual** — full French/English toggle
-- **Target Cycle Time** — set your own target; the simulator says whether it is met and how many items to remove from WIP
+- **Diagnosis first** — the top of the screen says whether your Target Cycle Time is met and how many items to remove from WIP. It opens with an example target to replace with yours
+- **Visible delay** — expected and actual Cycle Time side by side, to show that a WIP change takes time to be felt
 - **Coaching reference panel** — explains why Little's Law matters in practice
 
 ## Quick Start

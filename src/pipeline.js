@@ -62,3 +62,17 @@ export function advance(state, { wip, throughputPerDay }, days) {
   }
   return { items, nextId, exitPhase, completed, lastCycleTime };
 }
+
+const SETTLED_WITHIN_DAYS = 0.06;
+const SETTLED_WITHIN_RATIO = 0.03;
+
+/** Whether the last Cycle Time has caught up with the one WIP and Throughput now imply: "rising", "falling" or "settled". */
+export function lagOf({ items, exitPhase, lastCycleTime }, { wip, throughputPerDay }) {
+  const forecast = wip / throughputPerDay;
+  // Before any exit, the oldest item says what the next Cycle Time will be.
+  const gap = forecast - (lastCycleTime ?? items[0].age + (1 - exitPhase) / throughputPerDay);
+  const excess = items.length > wip; // still draining, whatever the last exit says
+  const tolerance = Math.max(SETTLED_WITHIN_DAYS, forecast * SETTLED_WITHIN_RATIO);
+  if (!excess && Math.abs(gap) <= tolerance) return "settled";
+  return gap > tolerance ? "rising" : "falling";
+}

@@ -37,7 +37,7 @@ describe("Target Cycle Time", () => {
   const verdict = (wip, targetDays, unit = "day", throughputPerDay = 4) =>
     readFlow({ wip, throughputPerDay, targetDays, unit }).verdict;
 
-  it("gives no verdict until the user sets a target", () => {
+  it("gives no verdict without a target", () => {
     expect(verdict(8, null)).toEqual({ status: "none" });
   });
 
