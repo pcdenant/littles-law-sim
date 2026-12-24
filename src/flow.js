@@ -2,6 +2,11 @@
 // Throughput is held per day and durations in days, so changing the Time Unit
 // only changes how the system is expressed, never the system itself.
 
+// Upper bounds of the settings: orders of magnitude for one busy team or a few
+// small ones. Throughput is bounded per day so that every Time Unit has the same range.
+export const MAX_WIP = 60;
+export const MAX_THROUGHPUT_PER_DAY = 10;
+
 const DAYS_PER = { day: 1, week: 7, month: 30 };
 
 export const perDay = (throughput, unit) => throughput / DAYS_PER[unit];
@@ -17,7 +22,7 @@ function judge(wip, throughputPerDay, targetDays) {
 
 /**
  * Reads a system in the displayed Time Unit.
- * `throughputPerDay` must be above 0; `targetDays` is null until the user sets a target.
+ * `throughputPerDay` must be above 0; `targetDays` is null when there is no target.
  * The target stays in days whatever the displayed Time Unit.
  */
 export function readFlow({ wip, throughputPerDay, targetDays, unit }) {

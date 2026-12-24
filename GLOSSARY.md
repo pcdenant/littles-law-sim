@@ -12,7 +12,7 @@ _Avoid_: Lead time
 The time an item has already spent in the system, always in **Days**. An item's **Age** when it leaves is its **Cycle Time**.
 
 **Target Cycle Time**:
-The longest **Cycle Time** the user considers acceptable for their own system, always in **Days** whatever the **Time Unit** displayed. Only the user sets it; the simulator never judges a **Cycle Time** without it.
+The longest **Cycle Time** the user considers acceptable for their own system, always in **Days** whatever the **Time Unit** displayed. The simulator opens with an example, labelled as such, until the user replaces it. It never judges a **Cycle Time** without a target.
 
 **Maximum WIP**:
 The most items the system can hold at its current **Throughput** while still meeting the **Target Cycle Time**.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, paceFor, startPipeline } from "./pipeline";
+import { advance, lagOf, paceFor, startPipeline } from "./pipeline";
 
 // Runs in small steps, as the animation does.
 function run(state, settings, days, step = 0.05) {
@@ -90,5 +90,34 @@ describe("pace", () => {
     expect(paceFor(2).per).toBe("day");
     expect(paceFor(2 / 7).per).toBe("week");
     expect(paceFor(1 / 30).per).toBe("month");
+  });
+});
+
+describe("the lag between a change and its effect", () => {
+  const calm = { wip: 8, throughputPerDay: 4 };
+  const busy = { wip: 24, throughputPerDay: 4 };
+
+  it("is settled in a stable system, before and after the first exit", () => {
+    expect(lagOf(startPipeline(calm), calm)).toBe("settled");
+    expect(lagOf(run(startPipeline(calm), calm, 0.1), calm)).toBe("settled");
+    expect(lagOf(run(startPipeline(calm), calm, 5), calm)).toBe("settled");
+  });
+
+  it("is rising after WIP goes up, until the items added have left", () => {
+    expect(lagOf(startPipeline(calm), busy)).toBe("rising");
+    expect(lagOf(run(startPipeline(calm), busy, 4), busy)).toBe("rising");
+    expect(lagOf(run(startPipeline(calm), busy, 15), busy)).toBe("settled");
+  });
+
+  it("is falling after WIP goes down, until the excess has left", () => {
+    expect(lagOf(startPipeline(busy), calm)).toBe("falling");
+    expect(lagOf(run(startPipeline(busy), calm, 15), calm)).toBe("settled");
+  });
+
+  it("is not settled while excess items remain, even if the last Cycle Time matches", () => {
+    const interrupted = run(startPipeline(calm), busy, 1);
+    expect(interrupted.lastCycleTime).toBeCloseTo(2);
+    expect(lagOf(interrupted, calm)).toBe("falling");
+    expect(lagOf(interrupted, { wip: 12, throughputPerDay: 4 })).toBe("rising");
   });
 });
